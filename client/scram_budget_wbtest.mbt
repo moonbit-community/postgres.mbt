@@ -2,7 +2,7 @@
 async fn send_scram_challenge(socket : @socket.Tcp, count : String) -> Unit {
   let mechanisms = Buffer()
   mechanisms.write_int_be(10)
-  mechanisms.write_bytes(b"SCRAM-SHA-256\x00\x00")
+  mechanisms.write_bytesview(b"SCRAM-SHA-256\x00\x00")
   socket.write(startup_backend_packet(b'R', mechanisms))
   let (tag, initial) = copy_resource_frame(socket)
   assert_eq(tag, b'p')
@@ -13,10 +13,10 @@ async fn send_scram_challenge(socket : @socket.Tcp, count : String) -> Unit {
   assert_eq(first[:8].to_owned(), b"n,,n=,r=")
   let challenge = Buffer()
   challenge.write_int_be(11)
-  challenge.write_bytes(b"r=")
+  challenge.write_bytesview(b"r=")
   challenge.write_bytesview(first[8:])
-  challenge.write_bytes(b"server,s=c2FsdA==,i=")
-  challenge.write_bytes(@proto.utf8_encode(count))
+  challenge.write_bytesview(b"server,s=c2FsdA==,i=")
+  challenge.write_bytesview(@proto.utf8_encode(count))
   socket.write(startup_backend_packet(b'R', challenge))
 }
 

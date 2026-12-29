@@ -36,7 +36,7 @@ async test "COPY NUL abort stays usable and scope cleanup sends a valid failure"
             },
           )
           let error = Buffer()
-          error.write_bytes(b"Mcopy aborted\x00\x00")
+          error.write_bytesview(b"Mcopy aborted\x00\x00")
           socket.write(copy_test_backend_packet(b'E', error))
           socket.write(ready_for_query_packet(b'I'))
           assert_eq(socket.read_exactly(5), sync_bytes())

@@ -138,7 +138,7 @@ fn write_encoded_param(
   payload : @buffer.Buffer,
 ) -> @proto.IsNull {
   if param.value is Some(bytes) {
-    payload.write_bytes(bytes)
+    payload.write_bytesview(bytes)
     No
   } else {
     Yes

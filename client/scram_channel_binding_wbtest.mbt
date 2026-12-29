@@ -5,7 +5,7 @@ fn auth_sasl_body(
   let payload = Buffer()
   payload.write_int_be(10)
   for mechanism in mechanisms {
-    payload.write_bytes(mechanism)
+    payload.write_bytesview(mechanism)
     payload.write_byte(b'\x00')
   }
   payload.write_byte(b'\x00')
@@ -13,7 +13,7 @@ fn auth_sasl_body(
   let packet = Buffer()
   packet.write_byte(@backend.AUTHENTICATION_TAG)
   packet.write_int_be(@proto.i32_from_usize(payload.length() + 4))
-  packet.write_bytes(payload.to_bytes())
+  packet.write_bytesview(payload.to_bytes())
 
   match @backend.Message::parse(packet.to_bytes()[:]) {
     Some({ message: AuthenticationSasl(body), .. }) => body

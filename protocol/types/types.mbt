@@ -243,7 +243,7 @@ pub fn hstore_to_sql(
   }
   let count_i32 = @proto.i32_from_usize(count)
   buf.write_int_be(count_i32)
-  buf.write_bytes(payload.to_bytes())
+  buf.write_bytesview(payload.to_bytes())
 }
 
 ///|
@@ -506,7 +506,7 @@ pub fn[T] array_to_sql(
   buf.write_int_be(num_dimensions_i32)
   buf.write_int_be(if has_nulls { 1 } else { 0 })
   buf.write_uint_be(element_type)
-  buf.write_bytes(payload.to_bytes())
+  buf.write_bytesview(payload.to_bytes())
 }
 
 ///|
@@ -670,7 +670,7 @@ pub fn range_to_sql(
     Unbounded => tag = tag | range_upper_unbounded
   }
   buf.write_byte(tag)
-  buf.write_bytes(payload.to_bytes())
+  buf.write_bytesview(payload.to_bytes())
 }
 
 ///|
@@ -691,7 +691,7 @@ fn write_bound(
     }
     buf.write_int_be(len)
     if n is No {
-      buf.write_bytes(payload.to_bytes())
+      buf.write_bytesview(payload.to_bytes())
     }
   }
   ret
@@ -839,7 +839,7 @@ pub fn path_to_sql(
   }
   let num_points_i32 = @proto.i32_from_usize(num_points)
   buf.write_int_be(num_points_i32)
-  buf.write_bytes(payload.to_bytes())
+  buf.write_bytesview(payload.to_bytes())
 }
 
 ///|

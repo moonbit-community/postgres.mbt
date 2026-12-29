@@ -46,4 +46,4 @@ jobs:
       - name: postgres integration test
         run: |
           ulimit -s 8176
-          node scripts/pg_integration_test.mjs
+          moon run scripts/pg_integration_test.mbtx

@@ -41,8 +41,8 @@ async fn read_socket_packet(socket : @socket.Tcp) -> Bytes {
   let body_len = @proto.ByteReader::new(header[1:]).read_i32_be()
   let body = socket.read_exactly(body_len - 4)
   let packet = Buffer(capacity=header.length() + body.length())
-  packet.write_bytes(header)
-  packet.write_bytes(body)
+  packet.write_bytesview(header)
+  packet.write_bytesview(body)
   packet.to_bytes()
 }
 
@@ -283,7 +283,7 @@ fn wire_supports_scram(body : @backend.AuthenticationSaslBody) -> Bool raise {
 /// `None` becomes SQL `NULL`, encoded as length `-1`.
 fn wire_serialize_param(param : String?, buf : @buffer.Buffer) -> @proto.IsNull {
   if param is Some(value) {
-    buf.write_bytes(@proto.utf8_encode(value))
+    buf.write_bytesview(@proto.utf8_encode(value))
     No
   } else {
     Yes
@@ -624,7 +624,7 @@ async test "integration protocol copy out flush and terminate" {
         let data_len = body.data().length()
         let bytes = body.storage
         assert_eq(bytes.length(), data_len)
-        payload.write_bytes(bytes)
+        payload.write_bytesview(bytes)
       }
       CopyDone => saw_copy_done = true
       CommandComplete(body) => {

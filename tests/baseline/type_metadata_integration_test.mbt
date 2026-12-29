@@ -26,7 +26,7 @@ impl @client.ToSql for SchemaStatus with fn moonbit_type_name(_) {
 ///|
 impl @client.ToSql for SchemaStatus with fn to_sql(self, type_, buf) {
   assert_true(schema_status_accepts(type_))
-  buf.write_bytes(
+  buf.write_bytesview(
     match self {
       Ready => b"ready"
       Done => b"done"

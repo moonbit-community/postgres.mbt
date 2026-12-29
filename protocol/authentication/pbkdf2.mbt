@@ -20,7 +20,7 @@ fn HiState::new(
   }
   let first = Buffer(capacity=salt.length() + 4)
   first.write_bytesview(salt)
-  first.write_bytes(b"\x00\x00\x00\x01")
+  first.write_bytesview(b"\x00\x00\x00\x01")
   {
     password: password.to_owned(),
     previous: first.to_bytes(),

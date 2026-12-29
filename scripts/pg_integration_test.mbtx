@@ -1,0 +1,756 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/os_error",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/async/types",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/path",
+  "moonbitlang/core/random",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+/// PostgreSQL integration test runner.
+///
+/// Environment variables that change this script's behavior:
+///
+/// - `PGPORT`
+///   Preferred port for the temporary PostgreSQL cluster. Defaults to `55432`.
+///   If that port is already in use, the script probes upward until it finds a
+///   free port.
+///
+/// - `TEST_FILTER`
+///   Filter passed to `moon test --filter`. Defaults to `integration*`.
+///
+/// - `REPO_ROOT`
+///   Repository root used when invoking `moon` commands from the inner
+///   `--inside-pg-virtualenv` phase. The outer phase sets this automatically to
+///   the current repository root, so overriding it is mainly useful when
+///   debugging the inner phase directly.
+///
+/// Variables used only by the inner `--inside-pg-virtualenv` phase:
+///
+/// - `PG_CLUSTER_CONF_ROOT`
+///   Required. Root directory of the temporary cluster configuration created by
+///   `pg_virtualenv`. Used to locate `pg_hba.conf` before the script prepends
+///   authentication rules for the test database.
+///
+/// - `PGVERSION`
+///   Required. PostgreSQL major version for the temporary cluster. Used for
+///   both `pg_conftool` / `pg_ctlcluster` and the config path under
+///   `PG_CLUSTER_CONF_ROOT`.
+///
+/// - `TLS_CA_CERT_FILE`
+///   Required. CA certificate trusted by the successful TLS test cases. The
+///   outer phase generates this file automatically.
+///
+/// - `TLS_BAD_CA_CERT_FILE`
+///   Required. CA certificate used only by the negative TLS test case that
+///   verifies certificate validation failures. The outer phase generates this
+///   file automatically.
+///
+/// - `TLS_SERVER_CERT_FILE`
+///   Required. Server certificate configured onto the temporary PostgreSQL
+///   cluster. The outer phase generates this file automatically.
+///
+/// - `TLS_SERVER_KEY_FILE`
+///   Required. Private key matching `TLS_SERVER_CERT_FILE`. The outer phase
+///   generates this file automatically.
+///
+/// The script also injects connection-related variables such as
+/// `RUN_POSTGRES_INTEGRATION`, `POSTGRES_HOST`, `POSTGRES_PORT`,
+/// `POSTGRES_DB`, `POSTGRES_PASSWORD`, `POSTGRES_USER`,
+/// `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, and
+/// `POSTGRES_TLS_EXPECT_FAILURE` into the child `moon test` processes. Those
+/// values are produced by this script rather than read from the caller.
+let setup_sql : String =
+  #|create database moondb;
+  #|set password_encryption = 'scram-sha-256';
+  #|create role moon_scram login password $$moonpass$$;
+  #|set password_encryption = 'scram-sha-256';
+  #|create role moon_password login password $$moonpass$$;
+  #|grant all privileges on database moondb to moon_scram, moon_password;
+  #|
+
+///|
+let hba_prefix : String =
+  #|host    moondb          moon_password   127.0.0.1/32            password
+  #|host    moondb          moon_scram      127.0.0.1/32            scram-sha-256
+  #|
+
+///|
+let server_ext_content : String =
+  #|basicConstraints=CA:FALSE
+  #|subjectAltName=IP:127.0.0.1,DNS:localhost
+  #|keyUsage=digitalSignature,keyEncipherment
+  #|extendedKeyUsage=serverAuth
+  #|
+
+///|
+let auth_suites : ReadOnlyArray[(String, String)] = [
+  ("scram-sha-256", "moon_scram"),
+  ("password", "moon_password"),
+]
+
+///|
+let integration_targets : ReadOnlyArray[String] = ["native", "wasm"]
+
+///|
+let integration_packages : ReadOnlyArray[String] = ["tests/baseline"]
+
+///|
+struct TlsAssets {
+  dir : String
+  ca_cert_file : String
+  bad_ca_cert_file : String
+  server_cert_file : String
+  server_key_file : String
+}
+
+///|
+suberror ScriptError {
+  ScriptError(message~ : String, exit_code~ : Int32)
+}
+
+///|
+fn fail_script(message : String, exit_code~ : Int32 = 1) -> Unit raise {
+  raise ScriptError(message~, exit_code~)
+}
+
+///|
+fn has_flag(flag : String) -> Bool {
+  let args = @env.args()
+  for i in 1..<args.length() {
+    if args[i] == flag {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn require_env(name : String) -> String raise {
+  match @env.get_env_var(name) {
+    Some(value) if value != "" => value
+    _ =>
+      raise ScriptError(
+        message="Missing required environment variable: \{name}",
+        exit_code=1,
+      )
+  }
+}
+
+///|
+fn env_int(name : String, default_value : Int32) -> Int32 raise {
+  match @env.get_env_var(name) {
+    None => default_value
+    Some("") => default_value
+    Some(value) =>
+      @string.parse_int(value, radix=10) catch {
+        _ =>
+          raise ScriptError(
+            message="Environment variable \{name} must be an integer.",
+            exit_code=1,
+          )
+      }
+  }
+}
+
+///|
+fn join_path(base : String, parts : ArrayView[String]) -> String {
+  let mut p = @path.Path(base)
+  for part in parts {
+    p = p.join(@path.Path(part))
+  }
+  p.to_string()
+}
+
+///|
+async fn find_repo_root_from(start : String) -> String? {
+  let mut current = @path.Path(start).resolve()
+  for ;; {
+    let manifest = current.join(@path.Path("moon.mod")).to_string()
+    if @fs.exists(manifest) {
+      return Some(current.to_string())
+    }
+    let parent = current.dirname()
+    if parent == current {
+      return None
+    }
+    current = parent
+  }
+}
+
+///|
+async fn resolve_repo_root() -> String {
+  if @env.args() is [argv0, ..] {
+    if argv0.find("/_build/") is Some(idx) && idx > 0 {
+      let candidate = argv0[:idx].to_owned()
+      if find_repo_root_from(candidate) is Some(root) {
+        return root
+      }
+    }
+    if argv0.find("\\_build\\") is Some(idx) && idx > 0 {
+      let candidate = argv0[:idx].to_owned()
+      if find_repo_root_from(candidate) is Some(root) {
+        return root
+      }
+    }
+  }
+  if @env.current_dir() is Some(cwd) {
+    if find_repo_root_from(cwd) is Some(root) {
+      return root
+    }
+  }
+  raise ScriptError(
+    message="Could not locate repository root containing moon.mod.",
+    exit_code=1,
+  )
+}
+
+///|
+fn is_addr_in_use(err : @os_error.OsError) -> Bool {
+  let @os_error.OsError(_, raw_code~, ..) = err
+  match @async.platform {
+    Linux => raw_code == 98
+    MacOS => raw_code == 48
+    Windows => raw_code == 10048
+    @types.Platform::.. => false
+  }
+}
+
+///|
+async fn is_port_free(port : Int32) -> Bool {
+  if port < 1 || port > 65535 {
+    raise ScriptError(
+      message="Port \{port} is out of valid range 1..65535.",
+      exit_code=1,
+    )
+  }
+  let addr = @socket.Addr::Addr(
+    @socket.IpAddr::IpAddr("127.0.0.1"),
+    port.to_uint16(),
+  )
+  let server = @socket.TcpServer::TcpServer(addr, reuse_addr=false) catch {
+    @os_error.OsError(_, ..) as err =>
+      if is_addr_in_use(err) {
+        return false
+      } else {
+        raise err
+      }
+    err => raise err
+  }
+  server.close()
+  true
+}
+
+///|
+async fn find_available_port(start_port : Int32) -> Int32 {
+  let mut port = start_port
+  while !is_port_free(port) {
+    port += 1
+  }
+  port
+}
+
+///|
+async fn ensure_command_available(command : String, message : String) -> Unit {
+  let _ = @process.run(
+    command,
+    ["--help"],
+    stdin=Empty,
+    stdout=Discard,
+    stderr=Discard,
+  ) catch {
+    @os_error.OsError(NotFound, ..) => raise ScriptError(message~, exit_code=1)
+    _ => return
+  }
+}
+
+///|
+fn copy_env_with(
+  base : Map[String, String],
+  overrides : ArrayView[(String, String)],
+) -> Map[String, String] {
+  let result : Map[String, String] = Map([])
+  for k, v in base {
+    result[k] = v
+  }
+  for pair in overrides {
+    let (k, v) = pair
+    result[k] = v
+  }
+  result
+}
+
+///|
+async fn run_command(
+  command : String,
+  args : ArrayView[String],
+  cwd? : StringView,
+  extra_env? : Map[String, String],
+  pipe_output~ : Bool = false,
+) -> Unit {
+  let env = extra_env.unwrap_or(Map([]))
+  let stdout_mode : @process.ProcessOutput = if pipe_output {
+    Collect
+  } else {
+    Inherit
+  }
+  let stderr_mode : @process.ProcessOutput = if pipe_output {
+    Collect
+  } else {
+    Inherit
+  }
+  let res = @process.run(
+    command,
+    args,
+    cwd?,
+    extra_env=env,
+    stdout=stdout_mode,
+    stderr=stderr_mode,
+  ) catch {
+    @os_error.OsError(NotFound, ..) =>
+      raise ScriptError(
+        message="\{command} is required but was not found in PATH.",
+        exit_code=1,
+      )
+    err => raise err
+  }
+  if res.exit_code != 0 {
+    let detail = if pipe_output {
+      res.stderr_text().trim().to_owned()
+    } else {
+      ""
+    }
+    let message = if detail != "" {
+      "\{command} failed: \{detail}"
+    } else {
+      "\{command} exited with status \{res.exit_code}"
+    }
+    fail_script(message, exit_code=res.exit_code)
+  }
+}
+
+///|
+async fn run_command_with_input(
+  command : String,
+  args : ArrayView[String],
+  input : String,
+  extra_env : Map[String, String],
+) -> Unit {
+  let mut exit_code = 0
+  @async.with_task_group(group => {
+    let proc = @process.spawn(
+      group,
+      command,
+      args,
+      extra_env~,
+      stdin=FeedFromParent,
+      stdout=Inherit,
+      stderr=Inherit,
+    ) catch {
+      @os_error.OsError(NotFound, ..) =>
+        raise ScriptError(
+          message="\{command} is required but was not found in PATH.",
+          exit_code=1,
+        )
+      err => raise err
+    }
+    proc.stdin.write(@utf8.encode(input))
+    proc.stdin.close()
+    exit_code = proc.wait()
+  })
+  if exit_code != 0 {
+    fail_script("\{command} exited with status \{exit_code}", exit_code~)
+  }
+}
+
+///|
+async fn run_capture_stdout(
+  command : String,
+  args : ArrayView[String],
+) -> String {
+  let res = @process.run(
+    command,
+    args,
+    stdin=Empty,
+    stdout=Collect,
+    stderr=Collect,
+  ) catch {
+    @os_error.OsError(NotFound, ..) =>
+      raise ScriptError(
+        message="\{command} is required but was not found in PATH.",
+        exit_code=1,
+      )
+    err => raise err
+  }
+  if res.exit_code != 0 {
+    let arg_str = args.iter().join(" ")
+    fail_script(
+      "\{command} \{arg_str} exited with status \{res.exit_code}",
+      exit_code=res.exit_code,
+    )
+  }
+  res.stdout_text()
+}
+
+///|
+fn make_certificate_serial() -> String {
+  let hex_digits = "0123456789abcdef"
+  let buf = StringBuilder()
+  match @env.rand(20) {
+    Some(bytes) =>
+      for b in bytes {
+        let v = b.to_int()
+        buf.write_char(
+          hex_digits.code_unit_at((v >> 4) & 0xf).to_int().unsafe_to_char(),
+        )
+        buf.write_char(
+          hex_digits.code_unit_at(v & 0xf).to_int().unsafe_to_char(),
+        )
+      }
+    None =>
+      for _ in 0..<20 {
+        let v = @random.int32(limit=256)
+        buf.write_char(
+          hex_digits.code_unit_at((v >> 4) & 0xf).to_int().unsafe_to_char(),
+        )
+        buf.write_char(
+          hex_digits.code_unit_at(v & 0xf).to_int().unsafe_to_char(),
+        )
+      }
+  }
+  let raw = buf.to_string()
+  let trimmed = raw.trim_start(chars="0")
+  if trimmed.is_empty() {
+    "0x1"
+  } else {
+    "0x\{trimmed}"
+  }
+}
+
+///|
+async fn lookup_account_id(flag : String, name : String) -> Int32 {
+  let stdout = run_capture_stdout("id", [flag, name]).trim()
+  @string.parse_int(stdout, radix=10) catch {
+    _ =>
+      raise ScriptError(
+        message="id \{flag} \{name} did not return an integer",
+        exit_code=1,
+      )
+  }
+}
+
+///|
+async fn maybe_assign_to_postgres(paths : ArrayView[String]) -> Unit {
+  if @async.platform is Windows {
+    return
+  }
+  let current_uid = run_capture_stdout("id", ["-u"]).trim()
+  if current_uid != "0" {
+    return
+  }
+  let uid = lookup_account_id("-u", "postgres")
+  let gid = lookup_account_id("-g", "postgres")
+  let args : Array[String] = ["\{uid}:\{gid}"]
+  for entry in paths {
+    args.push(entry)
+  }
+  run_command("chown", args, pipe_output=true)
+}
+
+///|
+async fn prepare_tls_assets() -> TlsAssets {
+  let dir = @fs.tmpdir(prefix="postgres-mbt-ssl-")
+  errdefer @fs.remove(dir, recursive=true, allow_missing=true)
+  let ca_key_file = join_path(dir, ["ca.key"])
+  let ca_cert_file = join_path(dir, ["ca.crt"])
+  let server_key_file = join_path(dir, ["server.key"])
+  let server_csr_file = join_path(dir, ["server.csr"])
+  let server_cert_file = join_path(dir, ["server.crt"])
+  let server_ext_file = join_path(dir, ["server.ext"])
+  let bad_ca_key_file = join_path(dir, ["bad-ca.key"])
+  let bad_ca_cert_file = join_path(dir, ["bad-ca.crt"])
+  let server_cert_serial = make_certificate_serial()
+  @fs.write_text(
+    server_ext_file,
+    server_ext_content,
+    create_mode=CreateOrTruncate,
+  )
+  run_command(
+    "openssl",
+    [
+      "req", "-x509", "-new", "-nodes", "-subj", "/CN=postgres.mbt integration test ca",
+      "-days", "1", "-sha256", "-keyout", ca_key_file, "-out", ca_cert_file, "-addext",
+      "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+    ],
+    pipe_output=true,
+  )
+  run_command(
+    "openssl",
+    [
+      "req", "-new", "-nodes", "-subj", "/CN=127.0.0.1", "-keyout", server_key_file,
+      "-out", server_csr_file, "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost",
+    ],
+    pipe_output=true,
+  )
+  run_command(
+    "openssl",
+    [
+      "x509", "-req", "-in", server_csr_file, "-CA", ca_cert_file, "-CAkey", ca_key_file,
+      "-set_serial", server_cert_serial, "-out", server_cert_file, "-days", "1",
+      "-sha256", "-extfile", server_ext_file,
+    ],
+    pipe_output=true,
+  )
+  run_command(
+    "openssl",
+    [
+      "req", "-x509", "-new", "-nodes", "-subj", "/CN=postgres.mbt untrusted integration ca",
+      "-days", "1", "-sha256", "-keyout", bad_ca_key_file, "-out", bad_ca_cert_file,
+      "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+    ],
+    pipe_output=true,
+  )
+  maybe_assign_to_postgres([
+    dir, ca_key_file, ca_cert_file, server_key_file, server_csr_file, server_cert_file,
+    server_ext_file, bad_ca_key_file, bad_ca_cert_file,
+  ])
+  @fs.chmod(dir, 0o700)
+  @fs.chmod(ca_key_file, 0o600)
+  @fs.chmod(ca_cert_file, 0o644)
+  @fs.chmod(server_key_file, 0o600)
+  @fs.chmod(server_csr_file, 0o644)
+  @fs.chmod(server_cert_file, 0o644)
+  @fs.chmod(server_ext_file, 0o644)
+  @fs.chmod(bad_ca_key_file, 0o600)
+  @fs.chmod(bad_ca_cert_file, 0o644)
+  { dir, ca_cert_file, bad_ca_cert_file, server_cert_file, server_key_file, }
+}
+
+///|
+async fn build_outer_env(
+  repo_root : String,
+  tls : TlsAssets,
+) -> Map[String, String] {
+  let port = env_int("PGPORT", 55432)
+  let free_port = find_available_port(port)
+  let test_filter = @env.get_env_var("TEST_FILTER").unwrap_or("integration*")
+  Map([
+    ("REPO_ROOT", repo_root),
+    ("PGPORT", free_port.to_string()),
+    ("TLS_CA_CERT_FILE", tls.ca_cert_file),
+    ("TLS_BAD_CA_CERT_FILE", tls.bad_ca_cert_file),
+    ("TLS_SERVER_CERT_FILE", tls.server_cert_file),
+    ("TLS_SERVER_KEY_FILE", tls.server_key_file),
+    ("TEST_FILTER", test_filter),
+  ])
+}
+
+///|
+fn build_inner_env(repo_root : String) -> Map[String, String] raise {
+  let current_repo_root = @env.get_env_var("REPO_ROOT").unwrap_or(repo_root)
+  let ca_cert = require_env("TLS_CA_CERT_FILE")
+  let test_filter = @env.get_env_var("TEST_FILTER").unwrap_or("integration*")
+  Map([
+    ("REPO_ROOT", current_repo_root),
+    ("RUN_POSTGRES_INTEGRATION", "1"),
+    ("POSTGRES_HOST", "127.0.0.1"),
+    ("POSTGRES_PORT", require_env("PGPORT")),
+    ("POSTGRES_PASSWORD", "moonpass"),
+    ("POSTGRES_DB", "moondb"),
+    ("SSL_CERT_FILE", ca_cert),
+    ("NODE_EXTRA_CA_CERTS", ca_cert),
+    ("TEST_FILTER", test_filter),
+  ])
+}
+
+///|
+async fn configure_cluster_tls(env : Map[String, String]) -> Unit {
+  let version = require_env("PGVERSION")
+  let cluster = "regress"
+  run_command(
+    "pg_conftool",
+    [version, cluster, "set", "ssl", "on"],
+    extra_env=env,
+  )
+  run_command(
+    "pg_conftool",
+    [
+      version,
+      cluster,
+      "set",
+      "ssl_cert_file",
+      require_env("TLS_SERVER_CERT_FILE"),
+    ],
+    extra_env=env,
+  )
+  run_command(
+    "pg_conftool",
+    [
+      version,
+      cluster,
+      "set",
+      "ssl_key_file",
+      require_env("TLS_SERVER_KEY_FILE"),
+    ],
+    extra_env=env,
+  )
+  run_command(
+    "pg_ctlcluster",
+    ["--skip-systemctl-redirect", version, cluster, "restart"],
+    extra_env=env,
+  )
+}
+
+///|
+async fn run_outside_virtualenv(repo_root : String) -> Unit {
+  ensure_command_available(
+    "pg_virtualenv", "pg_virtualenv is required. Install postgresql-common or run tests with explicit POSTGRES_* variables.",
+  )
+  ensure_command_available(
+    "openssl", "openssl is required to generate temporary TLS certificates for integration tests.",
+  )
+  let script_path = join_path(repo_root, ["scripts", "pg_integration_test.mbtx"])
+  let tls = prepare_tls_assets()
+  defer @fs.remove(tls.dir, recursive=true, allow_missing=true)
+  let env = build_outer_env(repo_root, tls)
+  let args : Array[String] = [
+    "-t",
+    "-o",
+    "ssl=on",
+    "-o",
+    "ssl_cert_file=\{tls.server_cert_file}",
+    "-o",
+    "ssl_key_file=\{tls.server_key_file}",
+    "moon",
+    "run",
+    script_path,
+    "--",
+    "--inside-pg-virtualenv",
+  ]
+  if has_flag("--enable-coverage") {
+    args.push("--enable-coverage")
+  }
+  run_command("pg_virtualenv", args, cwd=repo_root, extra_env=env)
+}
+
+///|
+async fn run_inside_virtualenv(repo_root : String) -> Unit {
+  let env = build_inner_env(repo_root)
+  let current_repo_root = env["REPO_ROOT"]
+  let test_filter = env["TEST_FILTER"]
+  let enable_coverage = has_flag("--enable-coverage")
+  configure_cluster_tls(env)
+  run_command_with_input(
+    "psql",
+    ["-v", "ON_ERROR_STOP=1", "postgres"],
+    setup_sql,
+    env,
+  )
+
+  let pg_hba = join_path(require_env("PG_CLUSTER_CONF_ROOT"), [
+    require_env("PGVERSION"),
+    "regress",
+    "pg_hba.conf",
+  ])
+  let original_hba = @fs.read_text(pg_hba)
+  @fs.write_text(
+    pg_hba,
+    hba_prefix + original_hba,
+    create_mode=CreateOrTruncate,
+  )
+
+  run_command(
+    "psql",
+    ["-v", "ON_ERROR_STOP=1", "postgres", "-c", "select pg_reload_conf()"],
+    extra_env=env,
+  )
+
+  if enable_coverage {
+    run_command(
+      "moon",
+      ["coverage", "clean"],
+      cwd=current_repo_root,
+      extra_env=env,
+    )
+  }
+
+  for target in integration_targets {
+    for suite in auth_suites {
+      let (auth_label, auth_user) = suite
+      println(
+        "==> Running \{target} integration tests with \{auth_label} authentication",
+      )
+      for pkg in integration_packages {
+        let moon_args : Array[String] = [
+          "test", pkg, "--target", target, "--filter", test_filter,
+        ]
+        if enable_coverage {
+          moon_args.push("--enable-coverage")
+        }
+        run_command(
+          "moon",
+          moon_args,
+          cwd=current_repo_root,
+          extra_env=copy_env_with(env, [("POSTGRES_USER", auth_user)]),
+        )
+      }
+    }
+
+    println(
+      "==> Running \{target} integration tests for TLS verification failures",
+    )
+    run_command(
+      "moon",
+      [
+        "test", "--target", target, "--filter", "integration tls rejects untrusted server certificate",
+      ],
+      cwd=current_repo_root,
+      extra_env=copy_env_with(env, [
+        ("POSTGRES_USER", "moon_scram"),
+        ("POSTGRES_TLS_EXPECT_FAILURE", "1"),
+        ("SSL_CERT_FILE", require_env("TLS_BAD_CA_CERT_FILE")),
+      ]),
+    )
+  }
+
+  if enable_coverage {
+    run_command(
+      "moon",
+      ["coverage", "report", "--", "-f", "caret"],
+      cwd=current_repo_root,
+      extra_env=env,
+    )
+  }
+}
+
+///|
+async fn run_main() -> Unit {
+  let repo_root = resolve_repo_root()
+  if has_flag("--inside-pg-virtualenv") {
+    run_inside_virtualenv(repo_root)
+  } else {
+    run_outside_virtualenv(repo_root)
+  }
+}
+
+///|
+fn main {
+  run_main() catch {
+    ScriptError(message~, exit_code~) => {
+      eprintln(message)
+      @env.exit(exit_code)
+    }
+    err => {
+      eprintln(err.to_string())
+      @env.exit(1)
+    }
+  }
+}

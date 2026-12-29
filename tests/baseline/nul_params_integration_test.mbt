@@ -18,7 +18,7 @@ impl @client.ToSql for IntegrationNulTextParam with fn format(_, _) {
 
 ///|
 impl @client.ToSql for IntegrationNulTextParam with fn to_sql(self, _, buf) {
-  buf.write_bytes(self.0)
+  buf.write_bytesview(self.0)
   No
 }
 

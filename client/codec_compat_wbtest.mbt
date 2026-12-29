@@ -134,7 +134,7 @@ test "built-in FromSql compatibility remains stable" {
 
   let jsonb_payload = Buffer()
   jsonb_payload.write_byte(b'\x01')
-  jsonb_payload.write_bytes(b"{\"lang\":\"moonbit\",\"ok\":true}")
+  jsonb_payload.write_bytesview(b"{\"lang\":\"moonbit\",\"ok\":true}")
   let jsonb_value : Json = make_row(
     Type::jsonb(),
     jsonb_payload.to_bytes(),
@@ -394,7 +394,7 @@ test "extension string arrays reuse scalar framing for empty multiple and NULL e
         if value is Some(text) {
           let expected = Buffer()
           expected.write_byte(b'\x01')
-          expected.write_bytes(@utf8.encode(text))
+          expected.write_bytesview(@utf8.encode(text))
           assert_eq(payloads.next(), Some(Some(expected.to_bytes())))
         } else {
           assert_eq(payloads.next(), Some(None))
@@ -449,7 +449,7 @@ test "extension string arrays propagate scalar binary validation errors" {
         element.oid,
         [invalid].iter(),
         (bytes, out) => {
-          out.write_bytes(bytes)
+          out.write_bytesview(bytes)
           No
         },
         buf,

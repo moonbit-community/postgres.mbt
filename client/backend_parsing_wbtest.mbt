@@ -19,7 +19,7 @@ fn parsing_backend_packet(tag : Byte, payload : @buffer.Buffer) -> Bytes raise {
   let packet = Buffer()
   packet.write_byte(tag)
   packet.write_int_be(@proto.i32_from_usize(payload.length() + 4))
-  packet.write_bytes(payload.to_bytes())
+  packet.write_bytesview(payload.to_bytes())
   packet.to_bytes()
 }
 
@@ -38,7 +38,7 @@ fn make_row_description_body(
   let payload = Buffer()
   payload.write_int16_be(@proto.checked_i16(columns.length()))
   for column in columns {
-    payload.write_bytes(column.name)
+    payload.write_bytesview(column.name)
     payload.write_byte(0)
     payload.write_uint_be(column.table_oid)
     payload.write_int16_be(@proto.checked_i16(column.column_id))
@@ -63,7 +63,7 @@ fn make_data_row_body(values : Array[Bytes?]) -> @backend.DataRowBody raise {
   for value in values {
     if value is Some(value) {
       payload.write_int_be(@proto.i32_from_usize(value.length()))
-      payload.write_bytes(value)
+      payload.write_bytesview(value)
     } else {
       payload.write_int_be(-1)
     }
@@ -102,7 +102,7 @@ fn make_error_fields(
   for field in fields {
     let (type_, value) = field
     payload.write_byte(type_)
-    payload.write_bytes(value)
+    payload.write_bytesview(value)
     payload.write_byte(0)
   }
   payload.write_byte(0)

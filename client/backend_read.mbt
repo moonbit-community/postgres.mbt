@@ -23,8 +23,8 @@ async fn read_backend_message(
     }
     let body = stream.read_exactly(body_len)
     let packet = Buffer(capacity=body_len + 5)
-    packet.write_bytes(prefix)
-    packet.write_bytes(body)
+    packet.write_bytesview(prefix)
+    packet.write_bytesview(body)
     guard @backend.Message::parse(packet.to_bytes()[:]) is Some(parsed) else {
       raise ClientError::Protocol("incomplete backend message")
     }

@@ -6,7 +6,7 @@ fn copy_test_backend_packet(
   let packet = Buffer()
   packet.write_byte(tag)
   packet.write_int_be(@proto.i32_from_usize(payload.length() + 4))
-  packet.write_bytes(payload.to_bytes())
+  packet.write_bytesview(payload.to_bytes())
   packet.to_bytes()
 }
 
@@ -60,7 +60,7 @@ fn copy_test_copy_out_response_message(
 ///|
 fn copy_test_copy_data_message(data : Bytes) -> @backend.Message raise {
   let payload = Buffer()
-  payload.write_bytes(data)
+  payload.write_bytesview(data)
   copy_test_parse_backend_message(
     copy_test_backend_packet(@backend.COPY_DATA_TAG, payload),
   )
@@ -76,7 +76,7 @@ fn copy_test_copy_done_message() -> @backend.Message raise {
 ///|
 fn copy_test_command_complete_message(tag : String) -> @backend.Message raise {
   let payload = Buffer()
-  payload.write_bytes(@proto.utf8_encode(tag))
+  payload.write_bytesview(@proto.utf8_encode(tag))
   payload.write_byte(0)
   copy_test_parse_backend_message(
     copy_test_backend_packet(@backend.COMMAND_COMPLETE_TAG, payload),
@@ -94,7 +94,7 @@ fn copy_test_close_complete_message() -> @backend.Message raise {
 fn copy_test_error_response_message(message : String) -> @backend.Message raise {
   let payload = Buffer()
   payload.write_byte(b'M')
-  payload.write_bytes(@proto.utf8_encode(message))
+  payload.write_bytesview(@proto.utf8_encode(message))
   payload.write_byte(0)
   payload.write_byte(0)
   copy_test_parse_backend_message(
@@ -114,7 +114,7 @@ fn copy_test_database_error(message : String) -> DatabaseError raise {
 fn copy_test_row_description_message() -> @backend.Message raise {
   let payload = Buffer()
   payload.write_int16_be(1)
-  payload.write_bytes(b"value")
+  payload.write_bytesview(b"value")
   payload.write_byte(0)
   payload.write_uint_be(Type::text().oid)
   payload.write_int16_be(0)
@@ -133,7 +133,7 @@ fn copy_test_data_row_message(value : Bytes?) -> @backend.Message raise {
   payload.write_int16_be(1)
   if value is Some(value) {
     payload.write_int_be(@proto.i32_from_usize(value.length()))
-    payload.write_bytes(value)
+    payload.write_bytesview(value)
   } else {
     payload.write_int_be(-1)
   }

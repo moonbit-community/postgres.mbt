@@ -117,7 +117,7 @@ fn metadata_test_description(columns : Array[Type]) -> @backend.Message raise {
   let payload = Buffer()
   payload.write_int16_be(@proto.checked_i16(columns.length()))
   for type_ in columns {
-    payload.write_bytes(b"value")
+    payload.write_bytesview(b"value")
     payload.write_byte(0)
     payload.write_uint_be(0U)
     payload.write_int16_be(0)
@@ -138,7 +138,7 @@ fn metadata_test_row(values : Array[Bytes?]) -> @backend.Message raise {
   for value in values {
     if value is Some(value) {
       payload.write_int_be(@proto.i32_from_usize(value.length()))
-      payload.write_bytes(value)
+      payload.write_bytesview(value)
     } else {
       payload.write_int_be(-1)
     }

@@ -48,16 +48,16 @@ async fn send_control_error(
 ) -> Unit {
   let payload = @buffer.Buffer()
   payload.write_byte(b'C')
-  payload.write_bytes(@proto.utf8_encode(code))
+  payload.write_bytesview(@proto.utf8_encode(code))
   payload.write_byte(0)
   payload.write_byte(b'M')
-  payload.write_bytes(@proto.utf8_encode(message))
+  payload.write_bytesview(@proto.utf8_encode(message))
   payload.write_byte(0)
   payload.write_byte(0)
   let packet = @buffer.Buffer()
   packet.write_byte(b'E')
   packet.write_int_be(payload.length() + 4)
-  packet.write_bytes(payload.to_bytes())
+  packet.write_bytesview(payload.to_bytes())
   socket.write(packet.to_bytes())
 }
 
@@ -71,9 +71,9 @@ async fn send_command(
   let buffer = @buffer.Buffer()
   buffer.write_byte(b'C')
   buffer.write_int_be(bytes.length() + 5)
-  buffer.write_bytes(bytes)
+  buffer.write_bytesview(bytes)
   buffer.write_byte(b'\x00')
-  buffer.write_bytes([b'Z', 0, 0, 0, 5, status])
+  buffer.write_bytesview([b'Z', 0, 0, 0, 5, status])
   socket.write(buffer.to_bytes())
 }
 

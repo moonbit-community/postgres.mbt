@@ -49,8 +49,8 @@ The top-level `moon.mod` lists module metadata.
   expected.
 
 - Run `moon test` for package tests. For real PostgreSQL integration
-  tests, run `node scripts/pg_integration_test.mjs`. When you need integration
-  coverage, run `node scripts/pg_integration_test.mjs --enable-coverage`.
+  tests, run `moon run scripts/pg_integration_test.mbtx`. When you need integration
+  coverage, run `moon run scripts/pg_integration_test.mbtx -- --enable-coverage`.
   MoonBit supports snapshot testing; when changes affect outputs, run
   `moon test --update` to refresh snapshots.
 
