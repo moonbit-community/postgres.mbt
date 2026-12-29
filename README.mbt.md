@@ -156,9 +156,9 @@ Unsupported libpq options include `sslcert`, `sslkey`, `sslpassword`,
 
 ### Testing
 
-- `node scripts/resource_safety_test.mjs` runs resource safety regressions with an independent process watchdog.
-- `node scripts/pg_integration_test.mjs` runs PostgreSQL integration tests.
-- `node scripts/pg_integration_test.mjs --enable-coverage` adds coverage.
+- `moon run scripts/resource_safety_test.mbtx` runs resource safety regressions with an independent process watchdog.
+- `moon run scripts/pg_integration_test.mbtx` runs PostgreSQL integration tests.
+- `moon run scripts/pg_integration_test.mbtx -- --enable-coverage` adds coverage.
 
 Configure PostgreSQL to use `scram-sha-256` or `password`. The client rejects
 `AuthenticationMD5Password` with an authentication error during startup.
