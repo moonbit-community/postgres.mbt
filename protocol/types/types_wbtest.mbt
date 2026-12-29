@@ -87,7 +87,7 @@ fn encode_array(
     values.iter(),
     (value, payload) => {
       if value is Some(value) {
-        payload.write_bytes(value)
+        payload.write_bytesview(value)
         No
       } else {
         Yes
@@ -108,12 +108,12 @@ fn encode_range(
     lower_buf => {
       match lower {
         Inclusive(Some(value)) => {
-          lower_buf.write_bytes(value)
+          lower_buf.write_bytesview(value)
           Inclusive(No)
         }
         Inclusive(None) => Inclusive(Yes)
         Exclusive(Some(value)) => {
-          lower_buf.write_bytes(value)
+          lower_buf.write_bytesview(value)
           Exclusive(No)
         }
         Exclusive(None) => Exclusive(Yes)
@@ -123,12 +123,12 @@ fn encode_range(
     upper_buf => {
       match upper {
         Inclusive(Some(value)) => {
-          upper_buf.write_bytes(value)
+          upper_buf.write_bytesview(value)
           Inclusive(No)
         }
         Inclusive(None) => Inclusive(Yes)
         Exclusive(Some(value)) => {
-          upper_buf.write_bytes(value)
+          upper_buf.write_bytesview(value)
           Exclusive(No)
         }
         Exclusive(None) => Exclusive(Yes)
@@ -373,7 +373,7 @@ test "protocol types range codecs handle empty, bounded, null, and malformed pay
   )
 
   let trailing = Buffer()
-  trailing.write_bytes(bounded)
+  trailing.write_bytesview(bounded)
   trailing.write_byte(0)
   assert_invalid_input(
     @test.expect_error(() => range_from_sql(trailing.to_bytes()[:])),
@@ -419,7 +419,7 @@ test "protocol types geometry codecs round trip" {
   let wrong_path_len = Buffer()
   wrong_path_len.write_byte(0)
   wrong_path_len.write_int_be(2)
-  wrong_path_len.write_bytes(bytes_of([0, 1, 2]))
+  wrong_path_len.write_bytesview(bytes_of([0, 1, 2]))
   assert_invalid_input(
     @test.expect_error(() => path_from_sql(wrong_path_len.to_bytes()[:])),
     "invalid message length",

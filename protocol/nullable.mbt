@@ -21,6 +21,6 @@ pub fn write_nullable(
   }
   buf.write_int_be(size)
   if is_null is No {
-    buf.write_bytes(payload.to_bytes())
+    buf.write_bytesview(payload.to_bytes())
   }
 }

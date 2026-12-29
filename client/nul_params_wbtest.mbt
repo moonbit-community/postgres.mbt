@@ -33,7 +33,7 @@ impl ToSql for NulTestParam with fn moonbit_type_name(_) {
 ///|
 impl ToSql for NulTestParam with fn to_sql(self, _, buf) {
   self.events.push("to_sql")
-  buf.write_bytes(self.payload)
+  buf.write_bytesview(self.payload)
   if self.error is Some(message) {
     raise ClientError::Encode(message)
   }
@@ -103,7 +103,7 @@ test "string codec NUL failures leave existing buffers untouched" {
     let params : Array[&ToSql] = [value, value[:], Some(value), Some(value[:])]
     for param in params {
       let buf = Buffer()
-      buf.write_bytes(b"existing\x00bytes")
+      buf.write_bytesview(b"existing\x00bytes")
       assert_true(
         @test.expect_error(() => param.to_sql(type_, buf))
         is ClientError::Encode(
@@ -130,7 +130,7 @@ test "string NUL validation preserves empty Unicode NULL and clean slices" {
       if string_format(type_) is Binary {
         expected.write_byte(b'\x01')
       }
-      expected.write_bytes(@utf8.encode(value))
+      expected.write_bytesview(@utf8.encode(value))
       assert_eq(encoded.value, Some(expected.to_bytes()))
       assert_eq(encode_param(Some(value), type_).value, encoded.value)
       assert_eq(encode_param(value[:], type_).value, encoded.value)

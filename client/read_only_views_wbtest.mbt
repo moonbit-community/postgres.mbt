@@ -83,7 +83,7 @@ async test "statement parameter views preserve count checks" {
 fn view_test_row_description_message(name : Bytes) -> @backend.Message raise {
   let payload = Buffer()
   payload.write_int16_be(1)
-  payload.write_bytes(name)
+  payload.write_bytesview(name)
   payload.write_byte(0)
   payload.write_uint_be(0U)
   payload.write_int16_be(0)

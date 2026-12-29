@@ -273,7 +273,7 @@ fn[T : ToSql] jsonb_array_element_to_sql(
     Yes => Yes
     No => {
       buf.write_byte(b'\x01')
-      buf.write_bytes(payload.to_bytes())
+      buf.write_bytesview(payload.to_bytes())
       No
     }
   }
@@ -320,12 +320,12 @@ fn[T : ToSql] write_array_payload(
       }
       No => {
         payload.write_int_be(@proto.i32_from_usize(element_payload.length()))
-        payload.write_bytes(element_payload.to_bytes())
+        payload.write_bytesview(element_payload.to_bytes())
       }
     }
   }
   buf.write_int_be(@proto.i32_from_usize(dimensions.length()))
   buf.write_int_be(if has_nulls { 1 } else { 0 })
   buf.write_uint_be(element_oid)
-  buf.write_bytes(payload.to_bytes())
+  buf.write_bytesview(payload.to_bytes())
 }

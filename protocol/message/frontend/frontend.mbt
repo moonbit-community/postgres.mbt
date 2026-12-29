@@ -21,7 +21,7 @@ fn write_body(
   f(body)
   let size = @proto.i32_from_usize(body.length() + 4)
   buf.write_int_be(size)
-  buf.write_bytes(body.to_bytes())
+  buf.write_bytesview(body.to_bytes())
 }
 
 ///|
@@ -42,7 +42,7 @@ fn[T] write_counted(
   }
   let count_i16 = @proto.i16_from_usize(count)
   buf.write_uint16_be(count_i16.reinterpret_as_uint16())
-  buf.write_bytes(payload.to_bytes())
+  buf.write_bytesview(payload.to_bytes())
 }
 
 ///|
@@ -187,7 +187,7 @@ pub fn CopyData::new(buf : BytesView) -> CopyData raise @proto.ProtocolError {
 pub fn CopyData::write(self : CopyData, out : @buffer.Buffer) -> Unit {
   out.write_byte(b'd')
   out.write_int_be(self.len)
-  out.write_bytes(self.buf)
+  out.write_bytesview(self.buf)
 }
 
 ///|

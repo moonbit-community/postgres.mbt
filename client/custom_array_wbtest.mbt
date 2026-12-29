@@ -23,7 +23,7 @@ impl ToSql for MetadataMood with fn moonbit_type_name(_) {
 ///|
 impl ToSql for MetadataMood with fn to_sql(self, type_, buf) {
   assert_true(metadata_mood_accepts(type_))
-  buf.write_bytes(
+  buf.write_bytesview(
     match self {
       Ready => b"ready"
       Done => b"done"

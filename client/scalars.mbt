@@ -254,7 +254,7 @@ fn string_to_sql(
     "ltree" => @types.ltree_to_sql(bytes[:], buf)
     "lquery" => @types.lquery_to_sql(bytes[:], buf)
     "ltxtquery" => @types.ltxtquery_to_sql(bytes[:], buf)
-    _ => buf.write_bytes(bytes)
+    _ => buf.write_bytesview(bytes)
   }
 }
 
@@ -393,7 +393,7 @@ pub impl ToSql for Json with fn format(_, _) {
 
 ///|
 pub impl ToSql for Json with fn to_sql(self, _, buf) {
-  buf.write_bytes(@proto.utf8_encode(self.stringify()))
+  buf.write_bytesview(@proto.utf8_encode(self.stringify()))
   No
 }
 

@@ -5,9 +5,9 @@ fn idle_notification_packet(
 ) -> Bytes raise @proto.ProtocolError {
   let body = Buffer()
   body.write_int_be(123)
-  body.write_bytes(@proto.utf8_encode(channel))
+  body.write_bytesview(@proto.utf8_encode(channel))
   body.write_byte(0)
-  body.write_bytes(@proto.utf8_encode(payload))
+  body.write_bytesview(@proto.utf8_encode(payload))
   body.write_byte(0)
   connect_backend_packet(@backend.NOTIFICATION_RESPONSE_TAG, body)
 }

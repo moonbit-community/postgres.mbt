@@ -20,7 +20,7 @@ fn authentication_md5_packet(salt : BytesView) -> Bytes {
   let packet = Buffer(capacity=1 + 4 + payload.length())
   packet.write_byte(@backend.AUTHENTICATION_TAG)
   packet.write_int_be(12)
-  packet.write_bytes(payload.to_bytes())
+  packet.write_bytesview(payload.to_bytes())
   packet.to_bytes()
 }
 
@@ -32,7 +32,7 @@ fn startup_backend_packet(
   let packet = Buffer()
   packet.write_byte(tag)
   packet.write_int_be(@proto.i32_from_usize(payload.length() + 4))
-  packet.write_bytes(payload.to_bytes())
+  packet.write_bytesview(payload.to_bytes())
   packet.to_bytes()
 }
 

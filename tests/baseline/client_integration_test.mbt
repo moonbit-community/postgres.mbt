@@ -1537,7 +1537,7 @@ async test "integration copy out" {
     for chunk = stream.next() {
       if chunk is Some(chunk) {
         chunks.push(chunk)
-        payload.write_bytes(chunk)
+        payload.write_bytesview(chunk)
         continue stream.next()
       } else {
         break ()
@@ -1701,13 +1701,13 @@ async test "integration copy in large" {
 
     let first = Buffer()
     for i in 1..<5000 {
-      first.write_bytes(@proto.utf8_encode("\{i}\tname\{i}\n"))
+      first.write_bytesview(@proto.utf8_encode("\{i}\tname\{i}\n"))
     }
     sink.send(first.contents())
 
     let second = Buffer()
     for i in 5000..<10000 {
-      second.write_bytes(@proto.utf8_encode("\{i}\tname\{i}\n"))
+      second.write_bytesview(@proto.utf8_encode("\{i}\tname\{i}\n"))
     }
     sink.send(second.contents())
 
