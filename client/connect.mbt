@@ -147,7 +147,7 @@ pub async fn ClientExecutor::run(self : ClientExecutor) -> Unit {
 ///|
 async fn ClientExecutor::run_connection(
   self : ClientExecutor,
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
 ) -> Unit {
   if self.shared.closing.val {
     return
@@ -205,7 +205,7 @@ async fn connect_authenticated(
 ///|
 async fn run_control_queue(
   control : DrainControl,
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
 ) -> Unit {
   while true {
     let work = control.queue.get() catch {
@@ -404,7 +404,7 @@ pub async fn CancelToken::cancel(self : CancelToken) -> Unit {
   }
   let conn = @socket.Tcp::connect_to_host(
     self.config.connect_host(),
-    port=self.config.port,
+    port=self.config.connect_port(),
   )
   defer conn.close()
   let buf = Buffer()
@@ -412,8 +412,5 @@ pub async fn CancelToken::cancel(self : CancelToken) -> Unit {
   conn.write(buf.to_bytes())
   // The server closes this connection after processing the cancel packet.
   // Waiting for EOF prevents a late cancel from reaching a subsequent query.
-  let byte = FixedArray::make(1, b'\x00')
-  while conn.read(byte) != 0 {
-    ()
-  }
+  ignore(conn.drop_all())
 }

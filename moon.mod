@@ -4,7 +4,6 @@ version = "0.1.4"
 
 import {
   "moonbitlang/x@0.5.6",
-  "moonbitlang/async@0.22.5",
   "moonbit-community/unicode-normalization@0.6.0",
 }
 

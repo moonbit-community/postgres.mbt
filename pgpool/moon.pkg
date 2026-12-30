@@ -1,7 +1,7 @@
 import {
   "moonbit-community/postgres/client",
-  "moonbitlang/async",
-  "moonbitlang/async/aqueue",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/aqueue",
   "moonbitlang/core/debug",
   "moonbitlang/core/random",
   "moonbitlang/core/ref",
@@ -17,7 +17,7 @@ import {
   "moonbit-community/postgres/protocol" @proto,
   "moonbitlang/core/buffer",
   "moonbitlang/core/encoding/utf8",
-  "moonbitlang/async/socket",
+  "moonbitlang/core/async/socket",
   "moonbitlang/core/debug",
   "moonbitlang/core/test",
 } for "wbtest"

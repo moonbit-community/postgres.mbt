@@ -45,7 +45,7 @@ async test "several client ready waiters observe the same startup result" {
     let accepted : @async.Queue[Unit] = Queue(kind=Unbounded)
     let release : @async.Queue[Unit] = Queue(kind=Unbounded)
     group.spawn_bg(() => {
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       read_startup_packet(conn)
       accepted.put(())
@@ -61,7 +61,7 @@ async test "several client ready waiters observe the same startup result" {
         "127.0.0.1",
         user="moon",
         database="moondb",
-        port=server.addr.port(),
+        port=server.local_addr().port.to_int(),
         ssl_mode=Disable,
         application_name="executor-ready-wbtest",
       ),
@@ -91,18 +91,18 @@ async test "shutdown during client startup cancels authentication and waits for 
     defer server.close()
     let accepted : @async.Queue[Unit] = Queue(kind=Unbounded)
     let backend = group.spawn(() => {
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       read_startup_packet(conn)
       accepted.put(())
-      conn.read_some(max_len=1)
+      conn.read()
     })
     let (client, executor) = Client::create(
       Config(
         "127.0.0.1",
         user="moon",
         database="moondb",
-        port=server.addr.port(),
+        port=server.local_addr().port.to_int(),
         ssl_mode=Disable,
         application_name="executor-close-wbtest",
       ),
@@ -125,19 +125,19 @@ async test "cancelling a running client executor closes the socket" {
     let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
     defer server.close()
     let backend = group.spawn(() => {
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       read_startup_packet(conn)
       conn.write(auth_ok_packet())
       conn.write(ready_for_query_packet(b'I'))
-      conn.read_some(max_len=1)
+      conn.read()
     })
     let (client, executor) = Client::create(
       Config(
         "127.0.0.1",
         user="moon",
         database="moondb",
-        port=server.addr.port(),
+        port=server.local_addr().port.to_int(),
         ssl_mode=Disable,
         application_name="executor-cancel-wbtest",
       ),

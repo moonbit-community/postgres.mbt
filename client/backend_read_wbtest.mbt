@@ -17,7 +17,7 @@ async fn check_backend_length_rejection(
       defer server.close()
       let reject : @async.Queue[Unit] = Queue(kind=Unbounded)
       let backend = group.spawn(() => {
-        let (socket, _) = server.accept()
+        let socket = server.accept()
         defer socket.close()
         read_startup_packet(socket)
         if !startup {
@@ -28,12 +28,12 @@ async fn check_backend_length_rejection(
         }
         // Send only the header: rejecting it must never wait for body bytes.
         socket.write(backend_length_header(length))
-        assert_true(socket.read_some(max_len=1) is None)
+        assert_true(socket.read() is None)
       })
       let (client, executor) = Client::create(
         Config(
           "127.0.0.1",
-          port=server.addr.port(),
+          port=server.local_addr().port.to_int(),
           user="moon",
           ssl_mode=Disable,
           application_name="backend-length-test",
@@ -116,7 +116,7 @@ async test "startup and runtime accept frames exactly at the configured limit" {
       let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
       defer server.close()
       let backend = group.spawn(() => {
-        let (socket, _) = server.accept()
+        let socket = server.accept()
         defer socket.close()
         read_startup_packet(socket)
         socket.write(auth_ok_packet())
@@ -129,7 +129,7 @@ async test "startup and runtime accept frames exactly at the configured limit" {
       let (client, executor) = Client::create(
         Config(
           "127.0.0.1",
-          port=server.addr.port(),
+          port=server.local_addr().port.to_int(),
           user="moon",
           ssl_mode=Disable,
           application_name="backend-limit-boundary",

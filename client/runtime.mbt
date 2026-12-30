@@ -24,37 +24,22 @@ fn Stream::close(self : Stream) -> Unit {
 }
 
 ///|
-/// Forward raw reads to the active transport implementation.
-impl @io.Reader for Stream with fn _direct_read(self, buf, offset~, max_len~) {
+/// Read an exact number of bytes from the active transport.
+async fn Stream::read_exactly(self : Stream, len : Int32) -> Bytes {
   match self {
-    Plain(conn) => @io.Reader::_direct_read(conn, buf, offset~, max_len~)
-    Secure(tls, _) => @io.Reader::_direct_read(tls, buf, offset~, max_len~)
+    Plain(conn) => conn.read_exactly(len)
+    Secure(tls, _) => tls.read_exactly(len)
   }
 }
 
 ///|
-/// Reuse the underlying transport's internal read buffer.
-impl @io.Reader for Stream with fn _get_internal_buffer(self) {
+/// Write bytes to the active transport.
+async fn Stream::write(self : Stream, data : BytesView) -> Unit {
   match self {
-    Plain(conn) => @io.Reader::_get_internal_buffer(conn)
-    Secure(tls, _) => @io.Reader::_get_internal_buffer(tls)
+    Plain(conn) => conn.write(data)
+    Secure(tls, _) => tls.write(data)
   }
 }
-
-///|
-extend Stream with @io.Reader::{read_exactly}
-
-///|
-/// Forward writes to the active transport implementation.
-impl @io.Writer for Stream with fn write_once(self, buf, offset~, len~) {
-  match self {
-    Plain(conn) => conn.write_once(buf, offset~, len~)
-    Secure(tls, _) => tls.write_once(buf, offset~, len~)
-  }
-}
-
-///|
-extend Stream with @io.Writer::{write}
 
 ///|
 /// High-level request categories sent from `Client` to the connection loop.

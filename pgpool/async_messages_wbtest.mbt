@@ -10,7 +10,8 @@ async fn serve_pool_async_test_connection(
   )
   socket.write(b"R\x00\x00\x00\x08\x00\x00\x00\x00Z\x00\x00\x00\x05I")
   while true {
-    guard socket.read_some(max_len=1) is Some(tag) else { return }
+    let tag = FixedArray::make(1, b'\x00')
+    guard socket.read_into(tag.mut_view()) == 1 else { return }
     let header = socket.read_exactly(4)
     let length = @proto.ByteReader::new(header[:]).read_i32_be()
     ignore(socket.read_exactly(length - 4))
@@ -41,7 +42,7 @@ async test "pool messages retain newest items with source IDs after close" {
     let next_id = Ref(0)
     group.spawn_bg(no_wait=true, () => {
       while true {
-        let (socket, _) = server.accept()
+        let socket = server.accept()
         next_id.val += 1
         let connection_id = next_id.val
         group.spawn_bg(no_wait=true, () => {
@@ -51,7 +52,12 @@ async test "pool messages retain newest items with source IDs after close" {
     })
     let pool = start_test_pool(
       Config(
-        [ConnectionTarget(host="127.0.0.1", port=server.addr.port())],
+        [
+          ConnectionTarget(
+            host="127.0.0.1",
+            port=server.local_addr().port.to_int(),
+          ),
+        ],
         user="moon",
         dbname="moondb",
         ssl_mode=Disable,
@@ -115,7 +121,7 @@ async test "idle connection failure does not close the pool" {
     let next_id = Ref(0)
     group.spawn_bg(no_wait=true, () => {
       while true {
-        let (socket, _) = server.accept()
+        let socket = server.accept()
         next_id.val += 1
         let connection_id = next_id.val
         group.spawn_bg(no_wait=true, () => {
@@ -127,7 +133,12 @@ async test "idle connection failure does not close the pool" {
     })
     let pool = start_test_pool(
       Config(
-        [ConnectionTarget(host="127.0.0.1", port=server.addr.port())],
+        [
+          ConnectionTarget(
+            host="127.0.0.1",
+            port=server.local_addr().port.to_int(),
+          ),
+        ],
         user="moon",
         dbname="moondb",
         ssl_mode=Disable,
@@ -159,14 +170,19 @@ async test "pool hook handle expires and rejects a leaked transaction" {
     defer server.close()
     group.spawn_bg(no_wait=true, () => {
       while true {
-        let (socket, _) = server.accept()
+        let socket = server.accept()
         group.spawn_bg(no_wait=true, () => {
           serve_pool_async_test_connection(socket, 2)
         })
       }
     })
     let config = Config(
-      [ConnectionTarget(host="127.0.0.1", port=server.addr.port())],
+      [
+        ConnectionTarget(
+          host="127.0.0.1",
+          port=server.local_addr().port.to_int(),
+        ),
+      ],
       user="moon",
       dbname="moondb",
       ssl_mode=Disable,
@@ -214,7 +230,7 @@ async test "recycle hook transaction discards the old connection" {
     defer server.close()
     group.spawn_bg(no_wait=true, () => {
       while true {
-        let (socket, _) = server.accept()
+        let socket = server.accept()
         group.spawn_bg(no_wait=true, () => {
           serve_pool_async_test_connection(socket, 2)
         })
@@ -222,7 +238,12 @@ async test "recycle hook transaction discards the old connection" {
     })
     let pool = start_test_pool(
       Config(
-        [ConnectionTarget(host="127.0.0.1", port=server.addr.port())],
+        [
+          ConnectionTarget(
+            host="127.0.0.1",
+            port=server.local_addr().port.to_int(),
+          ),
+        ],
         user="moon",
         dbname="moondb",
         ssl_mode=Disable,

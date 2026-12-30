@@ -154,6 +154,7 @@ async fn[T] ClientLeaseState::supervise_worker(
   let deadline = earlier_deadline(self.deadline, deadline)
   ignore(remaining_ms(deadline, Query))
   check_pending_cancellation()
+  let mut result : T? = None
   @async.with_task_group(group => {
     let done = Ref(false)
     let worker = group.spawn(allow_failure=true, () => {
@@ -198,8 +199,9 @@ async fn[T] ClientLeaseState::supervise_worker(
         raise error
       }
     }
-    with_deadline(deadline, Query, () => worker.wait())
+    result = Some(with_deadline(deadline, Query, () => worker.wait()))
   })
+  result.unwrap()
 }
 
 ///|

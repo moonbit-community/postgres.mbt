@@ -36,6 +36,15 @@ fn Config::connect_host(self : Config) -> String {
 }
 
 ///|
+/// Validate and convert the configured TCP port for socket connections.
+fn Config::connect_port(self : Config) -> UInt16 raise {
+  if self.port < 0 || self.port > 65535 {
+    raise ClientError::InvalidConfig("port must be between 0 and 65535")
+  }
+  self.port.to_uint16()
+}
+
+///|
 fn SslMode::requires_tls(self : SslMode) -> Bool {
   match self {
     Disable => false
@@ -101,8 +110,9 @@ fn TlsChannelBinding::from_tls(tls : @tls.Tls) -> TlsChannelBinding raise {
   let digest = tls.server_endpoint_channel_binding() catch {
     err =>
       match err {
-        @tls.TlsError::TlsError(message) =>
-          if message == "tls-server-endpoint channel binding unavailable" {
+        @tls.TlsError::_ as err =>
+          if err.to_string() ==
+            "tls-server-endpoint channel binding unavailable" {
             return NoBinding
           } else {
             raise err
@@ -116,8 +126,8 @@ fn TlsChannelBinding::from_tls(tls : @tls.Tls) -> TlsChannelBinding raise {
 ///|
 fn tls_error_message(err : Error) -> String {
   match err {
-    @tls.TlsError::TlsError(message) => message
-    @tls.ConnectionClosed => "TLS connection closed"
+    @tls.TlsError::_ as err => err.to_string()
+    @io.ReaderError::UnexpectedEof => "TLS connection closed"
     _ => err.to_string()
   }
 }
@@ -128,7 +138,7 @@ async fn connect_stream(config : Config) -> ConnectionSetup {
   config.validate_tls_config()
   let conn = @socket.Tcp::connect_to_host(
     config.connect_host(),
-    port=config.port,
+    port=config.connect_port(),
   )
   let transferred = Ref(false)
   defer (if !transferred.val { conn.close() })
@@ -156,20 +166,21 @@ async fn connect_stream(config : Config) -> ConnectionSetup {
           let tls = @tls.Tls::client(
             conn,
             host?=config.tls_verify_host(),
+            require_shutdown=false,
             trust=config.tls_trusted_root(),
           ) catch {
-            @tls.TlsError::TlsError(_) as err =>
+            @tls.TlsError::_ as err =>
               raise ClientError::Ssl(tls_error_message(err))
-            @tls.ConnectionClosed as err =>
+            @io.ReaderError::UnexpectedEof as err =>
               raise ClientError::Ssl(tls_error_message(err))
             err => raise err
           }
           let channel_binding = TlsChannelBinding::from_tls(tls) catch {
-            @tls.TlsError::TlsError(_) as err => {
+            @tls.TlsError::_ as err => {
               tls.close()
               raise ClientError::Ssl(tls_error_message(err))
             }
-            @tls.ConnectionClosed as err => {
+            @io.ReaderError::UnexpectedEof as err => {
               tls.close()
               raise ClientError::Ssl(tls_error_message(err))
             }

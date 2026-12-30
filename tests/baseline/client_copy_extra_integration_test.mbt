@@ -18,7 +18,7 @@ async fn copy_in_early_error(sink : @client.CopyInSink) -> Error {
 ///|
 async fn assert_copy_in_early_error_reuses_connection(
   config : IntegrationConfig,
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
   ssl_mode : @client.SslMode,
   application_name : String,
 ) -> Unit {

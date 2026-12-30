@@ -17,7 +17,7 @@ async fn[T, E : Error] expect_error_async(
 }
 
 ///|
-fn test_control(group : @async.TaskGroup[Unit]?) -> DrainControl {
+fn test_control(group : @async.TaskGroup?) -> DrainControl {
   let control = DrainControl::new()
   if group is Some(group) {
     group.spawn_bg(no_wait=true, () => run_control_queue(control, group))

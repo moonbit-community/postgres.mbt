@@ -38,16 +38,16 @@ async test "SCRAM invalid counts fail authentication before a proof is sent" {
         let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
         defer server.close()
         let backend = group.spawn(() => {
-          let (socket, _) = server.accept()
+          let socket = server.accept()
           defer socket.close()
           read_startup_packet(socket)
           send_scram_challenge(socket, count)
-          assert_true(socket.read_some(max_len=1) is None)
+          assert_true(socket.read() is None)
         })
         let (client, executor) = Client::create(
           Config(
             "127.0.0.1",
-            port=server.addr.port(),
+            port=server.local_addr().port.to_int(),
             user="moon",
             password="pencil",
             ssl_mode=Disable,
@@ -113,7 +113,7 @@ async test "SCRAM cancellation observes both partial derivation and the final ba
           is @async.WaitedTaskAlreadyCancelled,
         )
         driver.stream.close()
-        assert_true(backend.read_some(max_len=1) is None)
+        assert_true(backend.read() is None)
       })
     })
   }
@@ -128,17 +128,17 @@ async test "SCRAM derivation permits another connection and obeys cancellation a
         defer server.close()
         let challenged : @async.Queue[Unit] = Queue(kind=Unbounded)
         let backend = group.spawn(() => {
-          let (socket, _) = server.accept()
+          let socket = server.accept()
           defer socket.close()
           read_startup_packet(socket)
           send_scram_challenge(socket, "2147483647")
           challenged.put(())
-          assert_true(socket.read_some(max_len=1) is None)
+          assert_true(socket.read() is None)
         })
         let (client, executor) = Client::create(
           Config(
             "127.0.0.1",
-            port=server.addr.port(),
+            port=server.local_addr().port.to_int(),
             user="moon",
             password="pencil",
             ssl_mode=Disable,

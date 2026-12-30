@@ -57,11 +57,11 @@ async test "connect rejects deprecated md5 authentication" {
     defer server.close()
 
     let server_task = group.spawn(() => {
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       read_startup_packet(conn)
       conn.write(authentication_md5_packet(b"md5!"[:]))
-      conn.read_some(max_len=5)
+      conn.read()
     })
 
     let result = expect_error_async(() => {
@@ -71,7 +71,7 @@ async test "connect rejects deprecated md5 authentication" {
           user="moon",
           database="moondb",
           password="moonpass",
-          port=server.addr.port(),
+          port=server.local_addr().port.to_int(),
           ssl_mode=Disable,
           application_name="moonbit-postgres-md5-reject",
         ),
@@ -94,7 +94,7 @@ async test "connect rejects cleartext password when channel binding is required"
     defer server.close()
 
     group.spawn_bg(() => {
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       read_startup_packet(conn)
       conn.write(authentication_cleartext_password_packet())
@@ -107,7 +107,7 @@ async test "connect rejects cleartext password when channel binding is required"
           user="moon",
           database="moondb",
           password="moonpass",
-          port=server.addr.port(),
+          port=server.local_addr().port.to_int(),
           ssl_mode=Disable,
           channel_binding=Require,
           application_name="moonbit-postgres-channel-binding-password-reject",
@@ -129,7 +129,7 @@ async test "connect rejects authentication ok when channel binding is required" 
     defer server.close()
 
     group.spawn_bg(() => {
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       read_startup_packet(conn)
       conn.write(startup_auth_ok_packet())
@@ -142,7 +142,7 @@ async test "connect rejects authentication ok when channel binding is required" 
           user="moon",
           database="moondb",
           password="moonpass",
-          port=server.addr.port(),
+          port=server.local_addr().port.to_int(),
           ssl_mode=Disable,
           channel_binding=Require,
           application_name="moonbit-postgres-channel-binding-auth-ok-reject",
