@@ -120,7 +120,7 @@ The low-level `hi` function uses the positive count supplied by its caller.
 With TLS enabled, the platform trust store is the default. The explicit value
 `ssl_root_cert="system"` also selects that store and requires
 `SslMode::VerifyFull`. The client passes a custom `ssl_root_cert` path to
-`moonbitlang/async/tls` as a PEM root certificate file.
+`moonbitlang/core/async/tls` as a PEM root certificate file.
 
 `verify-full` requires an explicit `host` or `hostaddr`. Every pool target
 requires one, regardless of TLS mode.

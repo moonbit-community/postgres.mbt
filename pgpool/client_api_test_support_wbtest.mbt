@@ -12,7 +12,7 @@ async fn[T, E : Error] expect_pgpool_error_async(
 ///|
 fn start_test_pool(
   config : Config,
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
   options~ : PoolOptions = PoolOptions(),
 ) -> Pool raise {
   let (pool, executor) = Pool::create(config, options~)

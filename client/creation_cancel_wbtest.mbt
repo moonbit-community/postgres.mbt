@@ -2,7 +2,7 @@
 /// Act as the backend with explicit request/response barriers. On failure,
 /// unblock protected cleanup before the task group joins its children.
 async fn with_cancellation_test_client(
-  f : async (@async.TaskGroup[Unit], Client, async () -> Request) -> Unit,
+  f : async (@async.TaskGroup, Client, async () -> Request) -> Unit,
 ) -> Unit {
   @async.with_task_group(group => {
     let shared = copy_test_shared(Ref(Some(group)))

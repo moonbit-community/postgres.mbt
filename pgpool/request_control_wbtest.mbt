@@ -124,7 +124,8 @@ async fn serve_control_backend(
   let mut status = b'I'
   let mut stream_failed = false
   while true {
-    guard socket.read_some(max_len=1) is Some(tag) else { return }
+    let tag = FixedArray::make(1, b'\x00')
+    guard socket.read_into(tag.mut_view()) == 1 else { return }
     let header = socket.read_exactly(4)
     let size = @proto.ByteReader::new(header[:]).read_i32_be()
     let bytes = socket.read_exactly(size - 4)
@@ -309,7 +310,7 @@ async fn serve_control_backend(
 ///|
 async fn with_control_pool(
   fault : BackendFault,
-  f : async (@async.TaskGroup[Unit], Pool, ProtocolProbe) -> Unit,
+  f : async (@async.TaskGroup, Pool, ProtocolProbe) -> Unit,
   cleanup_ms~ : Int32 = 200,
   reset~ : ResetPolicy = PreserveSession,
   health~ : HealthCheck = Passive,
@@ -332,7 +333,7 @@ async fn with_control_pool(
     }
     group.spawn_bg(no_wait=true, () => {
       while true {
-        let (socket, _) = server.accept()
+        let socket = server.accept()
         group.spawn_bg(no_wait=true, allow_failure=true, () => {
           serve_control_backend(socket, fault, probe)
         })
@@ -340,7 +341,12 @@ async fn with_control_pool(
     })
     let pool = start_test_pool(
       Config(
-        [ConnectionTarget(host="127.0.0.1", port=server.addr.port())],
+        [
+          ConnectionTarget(
+            host="127.0.0.1",
+            port=server.local_addr().port.to_int(),
+          ),
+        ],
         user="moon",
         ssl_mode=Disable,
         application_name="control-probe",

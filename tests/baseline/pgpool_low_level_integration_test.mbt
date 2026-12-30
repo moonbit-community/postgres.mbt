@@ -6,7 +6,7 @@ suberror PoolCallbackFailure {
 ///|
 fn make_decl_pool(
   config : IntegrationConfig,
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
   max_size : Int32,
   application_name~ : String,
   create_ms~ : Int32? = None,

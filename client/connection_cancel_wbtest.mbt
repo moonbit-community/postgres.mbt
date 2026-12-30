@@ -1,11 +1,11 @@
 ///|
 async fn connection_test_pair(
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
 ) -> (Client, Driver, @socket.Tcp) {
   let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
   defer server.close()
-  let socket = @socket.Tcp::connect(server.addr)
-  let (backend, _) = server.accept()
+  let socket = @socket.Tcp::connect(server.local_addr())
+  let backend = server.accept()
   let shared = make_shared(group~)
   ({ shared, }, { shared, stream: Plain(socket), }, backend)
 }
@@ -48,7 +48,7 @@ async test "connection cancellation closes idle runtime before joining protected
         expect_error_async(() => client.check_connection())
         is ClientError::Closed(_),
       )
-      assert_true(backend.read_some() is None)
+      assert_true(backend.read() is None)
     })
   })
 }
@@ -112,7 +112,7 @@ async test "connection cancellation closes pending and queued COPY requests" {
       )
       assert_true(client.is_closed())
       assert_true(client.next_message() is None)
-      assert_true(backend.read_some() is None)
+      assert_true(backend.read() is None)
     })
   })
 }
@@ -183,7 +183,7 @@ async test "connection Terminate closes its response queue and socket" {
         expect_error_async(() => responses.get()) is @aqueue.QueueAlreadyClosed,
       )
       assert_eq(backend.read_exactly(5), terminate_bytes())
-      assert_true(backend.read_some() is None)
+      assert_true(backend.read() is None)
     })
   })
 }

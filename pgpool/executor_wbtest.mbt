@@ -56,7 +56,7 @@ async test "borrowed session can finish after pool close before executor returns
     let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
     defer server.close()
     let backend = group.spawn(() => {
-      let (socket, _) = server.accept()
+      let socket = server.accept()
       defer socket.close()
       let startup = socket.read_exactly(4)
       ignore(
@@ -71,7 +71,12 @@ async test "borrowed session can finish after pool close before executor returns
     })
     let (pool, executor) = Pool::create(
       Config(
-        [ConnectionTarget(host="127.0.0.1", port=server.addr.port())],
+        [
+          ConnectionTarget(
+            host="127.0.0.1",
+            port=server.local_addr().port.to_int(),
+          ),
+        ],
         user="moon",
         dbname="moondb",
         ssl_mode=Disable,
@@ -120,7 +125,7 @@ async test "unexpected physical driver failure retires one checked-out client" {
     defer server.close()
     let disconnect : @async.Queue[Unit] = Queue(kind=Unbounded)
     group.spawn_bg(() => {
-      let (socket, _) = server.accept()
+      let socket = server.accept()
       defer socket.close()
       let startup = socket.read_exactly(4)
       ignore(
@@ -133,7 +138,12 @@ async test "unexpected physical driver failure retires one checked-out client" {
     })
     let (pool, executor) = Pool::create(
       Config(
-        [ConnectionTarget(host="127.0.0.1", port=server.addr.port())],
+        [
+          ConnectionTarget(
+            host="127.0.0.1",
+            port=server.local_addr().port.to_int(),
+          ),
+        ],
         user="moon",
         dbname="moondb",
         ssl_mode=Disable,

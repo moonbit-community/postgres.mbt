@@ -121,7 +121,10 @@ async fn wire_connect(
   config : IntegrationConfig,
   application_name~ : String,
 ) -> WireConnection {
-  let socket = @socket.Tcp::connect_to_host(config.host, port=config.port)
+  let socket = @socket.Tcp::connect_to_host(
+    config.host,
+    port=config.port.to_uint16(),
+  )
   let connection = {
     socket,
     process_id: 0,
@@ -216,7 +219,9 @@ async fn wire_begin_scram(
     fail("server does not offer SCRAM-SHA-256 authentication")
   }
   let password_bytes = @proto.utf8_encode(password)
-  let nonce = @tls.rand_bytes(18)
+  guard @env.rand(18) is Some(nonce) else {
+    fail("failed to generate secure random bytes")
+  }
   let scram = @auth.ScramSha256::new(
     password_bytes[:],
     @auth.ChannelBinding::unsupported(),
@@ -417,7 +422,10 @@ async fn wait_for_backend_query(
 /// The test sends only the TLS probe packet and checks for `S`, which means the server advertises TLS support.
 async test "integration protocol ssl request reports tls support" {
   guard integration_config() is Some(config) else { return }
-  let socket = @socket.Tcp::connect_to_host(config.host, port=config.port)
+  let socket = @socket.Tcp::connect_to_host(
+    config.host,
+    port=config.port.to_uint16(),
+  )
   defer socket.close()
 
   let buf = Buffer()
@@ -442,7 +450,7 @@ async test "integration protocol startup packet header parsing" {
   }
   let socket = @socket.Tcp::connect_to_host(
     scram_config.host,
-    port=scram_config.port,
+    port=scram_config.port.to_uint16(),
   )
   defer socket.close()
 
@@ -512,7 +520,10 @@ async test "integration cancel request uses protocol frontend" {
     // The observer connection only confirms that the target query is really running.
     let task = group.spawn(() => wire.simple_query("select pg_sleep(5)"))
     wait_for_backend_query(observer, wire.process_id, "select pg_sleep(5)")
-    let cancel = @socket.Tcp::connect_to_host(config.host, port=config.port)
+    let cancel = @socket.Tcp::connect_to_host(
+      config.host,
+      port=config.port.to_uint16(),
+    )
     defer cancel.close()
     let buf = Buffer()
     @frontend.cancel_request(wire.process_id, wire.secret_key, buf)

@@ -50,7 +50,7 @@ fn ready_for_query_packet(status : Byte) -> Bytes raise @proto.ProtocolError {
 
 ///|
 fn make_shared(
-  group? : @async.TaskGroup[Unit],
+  group? : @async.TaskGroup,
   parameters~ : Map[String, String] = {},
   closed~ : Bool = false,
   closing~ : Bool = false,
@@ -123,10 +123,7 @@ test "client transaction idle requires successful readiness and an open idle sta
 }
 
 ///|
-async fn start_test_client(
-  config : Config,
-  group : @async.TaskGroup[Unit],
-) -> Client {
+async fn start_test_client(config : Config, group : @async.TaskGroup) -> Client {
   let (client, executor) = Client::create(config)
   group.spawn_bg(allow_failure=true, () => executor.run())
   client.ready()
@@ -140,7 +137,7 @@ async test "connect captures startup state and shutdown waits for the driver" {
     defer server.close()
 
     group.spawn_bg(() => {
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       read_startup_packet(conn)
       conn.write(auth_ok_packet())
@@ -162,7 +159,7 @@ async test "connect captures startup state and shutdown waits for the driver" {
         user="moon",
         database="moondb",
         password="moonpass",
-        port=server.addr.port(),
+        port=server.local_addr().port.to_int(),
         ssl_mode=Disable,
         application_name="moonbit-postgres-connect-wbtest",
         connect_timeout_ms=200,
@@ -200,14 +197,14 @@ async test "close discards plaintext transport without terminate" {
     defer server.close()
 
     let server_task = group.spawn(() => {
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       read_startup_packet(conn)
       conn.write(auth_ok_packet())
       conn.write(backend_key_data_packet(321, 654))
       conn.write(ready_for_query_packet(b'I'))
       // Close must discard TCP without writing PostgreSQL's Terminate frame.
-      conn.read_some(max_len=5)
+      conn.read()
     })
 
     let client = start_test_client(
@@ -216,7 +213,7 @@ async test "close discards plaintext transport without terminate" {
         user="moon",
         database="moondb",
         password="moonpass",
-        port=server.addr.port(),
+        port=server.local_addr().port.to_int(),
         ssl_mode=Disable,
         application_name="moonbit-postgres-abort-wbtest",
         connect_timeout_ms=200,
@@ -241,10 +238,10 @@ async test "connect timeout surfaces protocol timeout" {
     defer server.close()
 
     let server_task = group.spawn(() => {
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       read_startup_packet(conn)
-      conn.read_some(max_len=5)
+      conn.read()
     })
 
     let result = expect_error_async(() => {
@@ -254,7 +251,7 @@ async test "connect timeout surfaces protocol timeout" {
           user="moon",
           database="moondb",
           password="moonpass",
-          port=server.addr.port(),
+          port=server.local_addr().port.to_int(),
           ssl_mode=Disable,
           application_name="moonbit-postgres-connect-timeout",
           connect_timeout_ms=10,

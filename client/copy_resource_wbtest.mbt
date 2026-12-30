@@ -13,7 +13,7 @@ async test "COPY NUL abort stays usable and scope cleanup sends a valid failure"
         let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
         defer server.close()
         let backend = group.spawn(() => {
-          let (socket, _) = server.accept()
+          let socket = server.accept()
           defer socket.close()
           read_startup_packet(socket)
           socket.write(auth_ok_packet())
@@ -46,7 +46,7 @@ async test "COPY NUL abort stays usable and scope cleanup sends a valid failure"
         let (client, executor) = Client::create(
           Config(
             "127.0.0.1",
-            port=server.addr.port(),
+            port=server.local_addr().port.to_int(),
             user="moon",
             ssl_mode=Disable,
             application_name="copy-abort-validation",
@@ -92,7 +92,7 @@ async test "COPY writer failure stops its executor and wakes every request queue
       let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
       defer server.close()
       let backend = group.spawn(() => {
-        let (socket, _) = server.accept()
+        let socket = server.accept()
         defer socket.close()
         read_startup_packet(socket)
         socket.write(auth_ok_packet())
@@ -100,12 +100,12 @@ async test "COPY writer failure stops its executor and wakes every request queue
         assert_eq(copy_resource_frame(socket).0, b'Q')
         socket.write(b"G\x00\x00\x00\x07\x00\x00\x00")
         // No completion: only failure supervision can unblock the driver.
-        assert_true(socket.read_some(max_len=1) is None)
+        assert_true(socket.read() is None)
       })
       let (client, executor) = Client::create(
         Config(
           "127.0.0.1",
-          port=server.addr.port(),
+          port=server.local_addr().port.to_int(),
           user="moon",
           ssl_mode=Disable,
           application_name="copy-writer-failure",

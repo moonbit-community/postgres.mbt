@@ -8,7 +8,8 @@ async fn serve_recycle_test_connection(socket : @socket.Tcp) -> Unit {
   )
   socket.write(b"R\x00\x00\x00\x08\x00\x00\x00\x00Z\x00\x00\x00\x05I")
   while true {
-    guard socket.read_some(max_len=1) is Some(tag) else { return }
+    let tag = FixedArray::make(1, b'\x00')
+    guard socket.read_into(tag.mut_view()) == 1 else { return }
     let header = socket.read_exactly(4)
     let length = @proto.ByteReader::new(header[:]).read_i32_be()
     ignore(socket.read_exactly(length - 4))
@@ -30,7 +31,7 @@ async fn check_recycle_cancellation(post~ : Bool) -> Unit {
     let disconnected : @async.Queue[Unit] = Queue(kind=Unbounded)
     group.spawn_bg(no_wait=true, () => {
       while true {
-        let (socket, _) = server.accept()
+        let socket = server.accept()
         group.spawn_bg(no_wait=true, () => {
           serve_recycle_test_connection(socket)
           disconnected.put(())
@@ -55,7 +56,12 @@ async fn check_recycle_cancellation(post~ : Bool) -> Unit {
     }
     let pool = start_test_pool(
       Config(
-        [ConnectionTarget(host="127.0.0.1", port=server.addr.port())],
+        [
+          ConnectionTarget(
+            host="127.0.0.1",
+            port=server.local_addr().port.to_int(),
+          ),
+        ],
         user="moon",
         ssl_mode=Disable,
         application_name="recycle-cancel-test",
@@ -188,7 +194,7 @@ async test "pool close during health check closes and retires the connection onc
       let checking : @async.Queue[Unit] = Queue(kind=Unbounded)
       let check_gate : @async.Queue[Unit] = Queue(kind=Unbounded)
       let backend = group.spawn(() => {
-        let (socket, _) = server.accept()
+        let socket = server.accept()
         defer socket.close()
         let startup = socket.read_exactly(4)
         ignore(
@@ -202,11 +208,16 @@ async test "pool close during health check closes and retires the connection onc
         check_gate.get()
         socket.write(b"Z\x00\x00\x00\x05I")
         assert_eq(socket.read_exactly(5), b"X\x00\x00\x00\x04")
-        assert_true(socket.read_some(max_len=1) is None)
+        assert_true(socket.read() is None)
       })
       let (pool, executor) = Pool::create(
         Config(
-          [ConnectionTarget(host="127.0.0.1", port=server.addr.port())],
+          [
+            ConnectionTarget(
+              host="127.0.0.1",
+              port=server.local_addr().port.to_int(),
+            ),
+          ],
           user="moon",
           ssl_mode=Disable,
           application_name="close-during-health-check",

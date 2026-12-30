@@ -17,7 +17,8 @@ async fn serve_callback_scope_connection(
   )
   socket.write(b"R\x00\x00\x00\x08\x00\x00\x00\x00Z\x00\x00\x00\x05I")
   while true {
-    guard socket.read_some(max_len=1) is Some(tag) else { return }
+    let tag = FixedArray::make(1, b'\x00')
+    guard socket.read_into(tag.mut_view()) == 1 else { return }
     let header = socket.read_exactly(4)
     let length = @proto.ByteReader::new(header[:]).read_i32_be()
     let payload = socket.read_exactly(length - 4)
@@ -70,7 +71,7 @@ async fn with_callback_scope_pool(
   mode : Int32,
   cache_capacity : Int32,
   f : async (
-    @async.TaskGroup[Unit],
+    @async.TaskGroup,
     Pool,
     Array[Byte],
     @async.Queue[Unit],
@@ -85,14 +86,19 @@ async fn with_callback_scope_pool(
     let resume_execute : @async.Queue[Unit] = Queue(kind=Unbounded)
     defer resume_execute.close()
     group.spawn_bg(no_wait=true, () => {
-      let (socket, _) = server.accept()
+      let socket = server.accept()
       serve_callback_scope_connection(
         socket, mode, requests, execute_started, resume_execute,
       )
     })
     let pool = start_test_pool(
       Config(
-        [ConnectionTarget(host="127.0.0.1", port=server.addr.port())],
+        [
+          ConnectionTarget(
+            host="127.0.0.1",
+            port=server.local_addr().port.to_int(),
+          ),
+        ],
         user="moon",
         ssl_mode=Disable,
         application_name="callback-scope-test",

@@ -143,9 +143,7 @@ fn copy_test_data_row_message(value : Bytes?) -> @backend.Message raise {
 }
 
 ///|
-fn copy_test_shared(
-  background_group : @ref.Ref[@async.TaskGroup[Unit]?],
-) -> Shared {
+fn copy_test_shared(background_group : @ref.Ref[@async.TaskGroup?]) -> Shared {
   let types : Map[@proto.Oid, Type] = Map([])
   seed_builtin_types(types)
   let ready = Completion::new()

@@ -9,7 +9,7 @@
 /// those stages under one exclusive capability.
 /// Every exit, including cancellation, closes active and queued requests before
 /// notifying waiters that the driver has stopped.
-async fn Driver::run(self : Driver, group : @async.TaskGroup[Unit]) -> Unit {
+async fn Driver::run(self : Driver, group : @async.TaskGroup) -> Unit {
   let mut active : Request? = None
   let mut cleaned_up = false
   // The reader must survive the transition between idle time and a request.
@@ -157,7 +157,7 @@ async fn Driver::drain_request(
   self : Driver,
   request : Request,
   incoming : @async.Queue[@backend.Message],
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
 ) -> Unit {
   if request.kind is CopyIn {
     self.drain_copy_in_request(request, incoming, group)
@@ -204,7 +204,7 @@ async fn Driver::drain_copy_in_request(
   self : Driver,
   request : Request,
   incoming : @async.Queue[@backend.Message],
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
 ) -> Unit {
   let copy_input = request.copy_input.unwrap()
   let copy_error = request.copy_error.unwrap()
@@ -259,7 +259,7 @@ async fn Driver::drain_copy_in_request(
 /// Start the unique writer paired with one COPY IN request.
 fn Driver::spawn_copy_writer(
   self : Driver,
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
   input : @async.Queue[CopyInAction],
   stopped : @ref.Ref[Bool],
 ) -> @async.Task[Unit] {

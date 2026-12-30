@@ -123,10 +123,7 @@ pub async fn Pool::ready(self : Pool) -> Unit {
 }
 
 ///|
-async fn serve_creations(
-  shared : Shared,
-  group : @async.TaskGroup[Unit],
-) -> Unit {
+async fn serve_creations(shared : Shared, group : @async.TaskGroup) -> Unit {
   while true {
     let request = shared.create_requests.get() catch {
       @aqueue.QueueAlreadyClosed => return
@@ -219,7 +216,7 @@ async fn run_physical_executor(
 }
 
 ///|
-async fn serve_closes(shared : Shared, group : @async.TaskGroup[Unit]) -> Unit {
+async fn serve_closes(shared : Shared, group : @async.TaskGroup) -> Unit {
   while true {
     let client = shared.close_requests.get() catch {
       @aqueue.QueueAlreadyClosed => return
@@ -1146,6 +1143,7 @@ async fn[T] run_with_timeout(
 ) -> T {
   if timeout_ms is Some(timeout_ms) {
     let timed_out = Ref(false)
+    let mut result : T? = None
     @async.with_task_group(group => {
       group.spawn_bg(no_wait=true, () => {
         @async.sleep(timeout_ms)
@@ -1155,7 +1153,7 @@ async fn[T] run_with_timeout(
         }
         raise PoolError::Timeout(kind)
       })
-      op()
+      result = Some(op())
     }) catch {
       _ if timed_out.val =>
         // The aborted operation may wake with `ClientError::Closed` and race
@@ -1164,6 +1162,7 @@ async fn[T] run_with_timeout(
         raise PoolError::Timeout(kind)
       err => raise err
     }
+    result.unwrap()
   } else {
     op()
   }

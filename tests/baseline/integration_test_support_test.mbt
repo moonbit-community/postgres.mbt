@@ -105,7 +105,7 @@ fn auth_client_config(
 /// Derive pool settings from a client config.
 /// The pool tests reuse the same connection settings as the client tests so the two suites do not drift apart.
 fn make_pool(
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
   config : @client.Config,
   pool_config : @pgpool.PoolConfig,
 ) -> @pgpool.Pool raise {
@@ -142,7 +142,7 @@ fn make_pool(
 ///|
 async fn start_client(
   config : @client.Config,
-  group : @async.TaskGroup[Unit],
+  group : @async.TaskGroup,
 ) -> @client.Client {
   let (client, executor) = @client.Client::create(config)
   group.spawn_bg(allow_failure=true, () => executor.run())
